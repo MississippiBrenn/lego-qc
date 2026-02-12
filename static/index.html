@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lego Assembly QC</title>
+<style>
+  :root {
+    --pass: #22c55e; --fail: #ef4444; --uncertain: #f59e0b;
+    --bg: #0f172a; --card: #1e293b; --border: #334155;
+    --text: #f1f5f9; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; padding: 2rem;
+  }
+  .container { max-width: 800px; margin: 0 auto; }
+
+  h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.25rem; }
+  .subtitle { color: var(--muted); font-size: 0.875rem; margin-bottom: 2rem; }
+
+  /* Upload area */
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: 12px;
+    padding: 3rem 2rem; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: #60a5fa; background: rgba(96,165,250,0.05);
+  }
+  .upload-zone input { display: none; }
+  .upload-icon { font-size: 2.5rem; margin-bottom: 0.75rem; display: block; }
+  .upload-text { color: var(--muted); font-size: 0.9rem; }
+  .upload-text strong { color: var(--text); }
+
+  /* Preview */
+  .preview-row {
+    display: flex; gap: 1rem; align-items: flex-start; margin-top: 1.5rem;
+  }
+  .preview-img {
+    width: 180px; height: 180px; object-fit: cover; border-radius: 8px;
+    border: 1px solid var(--border); display: none;
+  }
+  .controls { flex: 1; }
+
+  /* Expected step select */
+  .field-group { margin-bottom: 1rem; }
+  .field-group label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.35rem; }
+  select, button {
+    font-family: inherit; font-size: 0.9rem; border-radius: 8px;
+    border: 1px solid var(--border); padding: 0.5rem 0.75rem;
+    background: var(--card); color: var(--text); width: 100%;
+  }
+  button {
+    background: #3b82f6; border: none; cursor: pointer;
+    font-weight: 600; transition: background 0.2s;
+  }
+  button:hover { background: #2563eb; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Results panel */
+  .results { margin-top: 2rem; display: none; }
+  .results.show { display: block; }
+
+  .verdict-card {
+    border-radius: 12px; padding: 1.5rem; text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  .verdict-card.pass    { background: rgba(34,197,94,0.1);  border: 1px solid var(--pass); }
+  .verdict-card.fail    { background: rgba(239,68,68,0.1);  border: 1px solid var(--fail); }
+  .verdict-card.uncertain { background: rgba(245,158,11,0.1); border: 1px solid var(--uncertain); }
+
+  .verdict-label {
+    font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; margin-bottom: 0.5rem;
+  }
+  .verdict-card.pass .verdict-label    { color: var(--pass); }
+  .verdict-card.fail .verdict-label    { color: var(--fail); }
+  .verdict-card.uncertain .verdict-label { color: var(--uncertain); }
+
+  .verdict-step { font-size: 1.75rem; font-weight: 800; }
+  .verdict-confidence { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+
+  /* Confusion warning */
+  .warning {
+    background: rgba(245,158,11,0.1); border: 1px solid var(--uncertain);
+    border-radius: 8px; padding: 0.75rem 1rem; font-size: 0.85rem;
+    margin-bottom: 1.5rem; color: var(--uncertain);
+  }
+
+  /* Expected vs Actual */
+  .expected-row {
+    display: flex; justify-content: center; gap: 2rem;
+    margin-bottom: 1.5rem; font-size: 0.85rem;
+  }
+  .expected-row .label { color: var(--muted); }
+  .expected-row .value { font-weight: 700; }
+
+  /* Score bars */
+  .scores-card {
+    background: var(--card); border-radius: 12px; padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .scores-card h3 { font-size: 0.8rem; color: var(--muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .score-row {
+    display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.6rem;
+  }
+  .score-label { width: 72px; font-size: 0.8rem; font-weight: 600; text-align: right; }
+  .score-bar-bg {
+    flex: 1; height: 24px; background: var(--bg); border-radius: 6px;
+    overflow: hidden; position: relative;
+  }
+  .score-bar-fill {
+    height: 100%; border-radius: 6px; transition: width 0.6s ease;
+    display: flex; align-items: center; justify-content: flex-end;
+    padding-right: 8px; font-size: 0.7rem; font-weight: 700; min-width: 48px;
+  }
+  .score-bar-fill.best { background: #3b82f6; }
+  .score-bar-fill.other { background: var(--border); }
+
+  /* Progress bar */
+  .progress-card {
+    background: var(--card); border-radius: 12px; padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .progress-card h3 { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .progress-track {
+    height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden;
+    margin-bottom: 0.5rem;
+  }
+  .progress-fill {
+    height: 100%; background: var(--pass); border-radius: 4px;
+    transition: width 0.6s ease;
+  }
+  .progress-text { font-size: 0.85rem; color: var(--muted); }
+  .progress-text strong { color: var(--text); }
+
+  /* Retake hint */
+  .retake-hint {
+    text-align: center; color: var(--muted); font-size: 0.85rem;
+    margin-top: 1rem;
+  }
+
+  .spinner {
+    display: inline-block; width: 18px; height: 18px;
+    border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+    border-radius: 50%; animation: spin 0.6s linear infinite;
+    vertical-align: middle; margin-right: 0.5rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Lego Assembly QC</h1>
+  <p class="subtitle">Upload a photo of your build to verify the assembly step</p>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="dropZone">
+    <span class="upload-icon">&#128247;</span>
+    <p class="upload-text"><strong>Drop image here</strong> or click to browse</p>
+    <input type="file" id="fileInput" accept="image/*">
+  </div>
+
+  <!-- Preview + Controls -->
+  <div class="preview-row">
+    <img class="preview-img" id="preview" alt="Preview">
+    <div class="controls">
+      <div class="field-group">
+        <label>Expected step (optional)</label>
+        <select id="expectedStep"><option value="">Auto-detect</option></select>
+      </div>
+      <button id="verifyBtn" disabled>Verify Assembly</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results" id="results">
+
+    <div class="verdict-card" id="verdictCard">
+      <div class="verdict-label" id="verdictLabel"></div>
+      <div class="verdict-step" id="verdictStep"></div>
+      <div class="verdict-confidence" id="verdictConf"></div>
+    </div>
+
+    <div class="warning" id="warningBox" style="display:none"></div>
+
+    <div class="expected-row" id="expectedRow" style="display:none">
+      <div><span class="label">Expected: </span><span class="value" id="expVal"></span></div>
+      <div><span class="label">Detected: </span><span class="value" id="actVal"></span></div>
+    </div>
+
+    <div class="scores-card">
+      <h3>Similarity Scores</h3>
+      <div id="scoreBars"></div>
+    </div>
+
+    <div class="progress-card">
+      <h3>Assembly Progress</h3>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <p class="progress-text" id="progressText"></p>
+    </div>
+
+    <p class="retake-hint" id="retakeHint" style="display:none">
+      Low confidence — try better lighting or center the assembly in frame.
+    </p>
+  </div>
+</div>
+
+<script>
+const dropZone   = document.getElementById('dropZone');
+const fileInput   = document.getElementById('fileInput');
+const preview     = document.getElementById('preview');
+const expectedSel = document.getElementById('expectedStep');
+const verifyBtn   = document.getElementById('verifyBtn');
+const results     = document.getElementById('results');
+
+let selectedFile = null;
+
+// Load steps into dropdown
+fetch('/api/steps').then(r => r.json()).then(d => {
+  d.steps.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s; opt.textContent = s.replace('_', ' ');
+    expectedSel.appendChild(opt);
+  });
+});
+
+// Drag & drop
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+function handleFile(file) {
+  selectedFile = file;
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = 'block';
+  verifyBtn.disabled = false;
+  results.classList.remove('show');
+}
+
+// Verify
+verifyBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  verifyBtn.disabled = true;
+  verifyBtn.innerHTML = '<span class="spinner"></span>Analyzing...';
+
+  const fd = new FormData();
+  fd.append('image', selectedFile);
+  fd.append('expected_step', expectedSel.value);
+
+  try {
+    const res = await fetch('/api/verify', { method: 'POST', body: fd });
+    const data = await res.json();
+    renderResults(data);
+  } catch (err) {
+    alert('Verification failed: ' + err.message);
+  } finally {
+    verifyBtn.disabled = false;
+    verifyBtn.textContent = 'Verify Assembly';
+  }
+});
+
+function renderResults(d) {
+  results.classList.add('show');
+
+  // Verdict card
+  const card = document.getElementById('verdictCard');
+  card.className = 'verdict-card ' + d.verdict;
+  const labels = { pass: 'Pass', fail: 'Mismatch Detected', uncertain: 'Uncertain' };
+  document.getElementById('verdictLabel').textContent = labels[d.verdict];
+  document.getElementById('verdictStep').textContent =
+    d.matched_step ? d.matched_step.replace('_', ' ') : 'No confident match';
+  document.getElementById('verdictConf').textContent =
+    'Confidence: ' + (d.confidence * 100).toFixed(1) + '%';
+
+  // Warning
+  const wb = document.getElementById('warningBox');
+  if (d.confusion_warning) { wb.textContent = d.confusion_warning; wb.style.display = 'block'; }
+  else { wb.style.display = 'none'; }
+
+  // Expected vs Actual
+  const er = document.getElementById('expectedRow');
+  if (d.expected_step) {
+    er.style.display = 'flex';
+    document.getElementById('expVal').textContent = d.expected_step.replace('_', ' ');
+    document.getElementById('actVal').textContent =
+      d.matched_step ? d.matched_step.replace('_', ' ') : '—';
+  } else { er.style.display = 'none'; }
+
+  // Score bars
+  const container = document.getElementById('scoreBars');
+  container.innerHTML = '';
+  const sorted = Object.entries(d.all_scores).sort((a, b) => b[1] - a[1]);
+  const best = sorted[0][0];
+  sorted.forEach(([step, score]) => {
+    const pct = (score * 100).toFixed(1);
+    const isBest = step === best;
+    container.innerHTML += `
+      <div class="score-row">
+        <span class="score-label">${step.replace('_', ' ')}</span>
+        <div class="score-bar-bg">
+          <div class="score-bar-fill ${isBest ? 'best' : 'other'}"
+               style="width:${pct}%">${pct}%</div>
+        </div>
+      </div>`;
+  });
+
+  // Progress
+  const prog = d.progress;
+  if (prog.current) {
+    document.getElementById('progressFill').style.width =
+      (prog.current / prog.total * 100) + '%';
+    let txt = `Step <strong>${prog.current}</strong> of <strong>${prog.total}</strong>`;
+    if (prog.next_step) txt += ` — Next: <strong>${prog.next_step.replace('_', ' ')}</strong>`;
+    else if (prog.current === prog.total) txt += ' — <strong>Assembly complete!</strong>';
+    document.getElementById('progressText').innerHTML = txt;
+  }
+
+  // Retake hint
+  document.getElementById('retakeHint').style.display =
+    d.confidence < d.threshold ? 'block' : 'none';
+}
+</script>
+</body>
+</html>

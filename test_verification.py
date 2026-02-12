@@ -60,13 +60,10 @@ def test_all(verifier: AssemblyVerifier, test_dir: str = "data/test"):
 
     results = []
     for img_path in images:
-        # Try to infer expected step from filename (e.g. step_1_test.jpg)
-        name = img_path.stem.lower()
-        expected = None
-        for i in range(1, 6):
-            if f"step_{i}" in name:
-                expected = f"step_{i}"
-                break
+        # Try to infer expected step from filename (e.g. step_617_test.jpg)
+        import re
+        match = re.search(r"step_(\d+)", img_path.stem.lower())
+        expected = match.group(0) if match else None
 
         result = test_single(verifier, str(img_path), expected)
         results.append(result)
