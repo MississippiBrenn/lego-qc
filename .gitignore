@@ -11,18 +11,9 @@ venv/
 .venv/
 env/
 
-# Model artifacts
-*.pkl
+# Model artifacts (large trained models, not the reference DB)
 *.pth
 models/*.pt
-
-# Data (keep structure, ignore images)
-data/reference/**/*.jpg
-data/reference/**/*.jpeg
-data/reference/**/*.png
-data/test/**/*.jpg
-data/test/**/*.jpeg
-data/test/**/*.png
 
 # Output
 output/

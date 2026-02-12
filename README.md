@@ -96,7 +96,18 @@ Using a Lego Technic engine build as proof-of-concept, this system demonstrates 
 
 ## Quick Start
 
-### Installation
+### Quick Demo (2 commands)
+
+Reference images and the pre-built feature database are included in the repo — no setup needed:
+
+```bash
+pip install -r requirements.txt
+python3 -m uvicorn app:app --port 8000
+```
+
+Then open **http://localhost:8000** and drag in a photo.
+
+### Full Installation (from scratch)
 ```bash
 # Clone repository
 git clone https://github.com/YourUsername/lego-assembly-qc.git
@@ -106,15 +117,14 @@ cd lego-assembly-qc
 pip install -r requirements.txt
 ```
 
-### Build Reference Database
+### Build Reference Database (optional — already included)
 ```bash
+# Only needed if you add new reference images or want to rebuild.
 # Place reference images in data/reference/ folder:
 # data/reference/step_452/IMG_001.jpg
-# data/reference/step_452/IMG_002.jpg
 # data/reference/step_501/IMG_001.jpg
 # etc.
 
-# Extract features and build database
 python3 feature_extractor.py
 ```
 
