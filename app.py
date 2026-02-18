@@ -12,23 +12,36 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import HTMLResponse
 
 from verifier import AssemblyVerifier
+from verifier_v2 import AssemblyVerifierV2
 
 app = FastAPI(title="Lego Assembly QC")
 
-# Lazy-loaded singleton
-_verifier = None
+# Lazy-loaded singletons for both versions
+_verifier_v1 = None
+_verifier_v2 = None
 
 
-def get_verifier():
-    global _verifier
-    if _verifier is None:
-        _verifier = AssemblyVerifier()
-    return _verifier
+def get_verifier(version: str = "v1"):
+    """Get verifier instance for specified version."""
+    global _verifier_v1, _verifier_v2
+    
+    if version == "v2":
+        if _verifier_v2 is None:
+            _verifier_v2 = AssemblyVerifierV2()
+        return _verifier_v2
+    else:
+        if _verifier_v1 is None:
+            _verifier_v1 = AssemblyVerifier()
+        return _verifier_v1
 
 
-def get_steps_ordered():
-    v = get_verifier()
-    return sorted(v.steps, key=lambda s: int(s.split("_")[1]))
+def get_steps_ordered(version: str = "v1"):
+    v = get_verifier(version)
+    if version == "v2":
+        steps = v.correct_steps
+    else:
+        steps = v.steps
+    return sorted(steps, key=lambda s: int(s.split("_")[1]))
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -37,18 +50,20 @@ def index():
 
 
 @app.get("/api/steps")
-def get_steps():
-    """Return ordered list of steps for the frontend."""
-    return {"steps": get_steps_ordered()}
+def get_steps(version: str = "v2"):
+    """Return ordered list of steps for the frontend (only correct steps)."""
+    return {"steps": get_steps_ordered(version)}
 
 
 @app.post("/api/verify")
 async def verify_image(
     image: UploadFile = File(...),
     expected_step: str = Form(default=""),
+    version: str = Form(default="v1"),
 ):
     """
     Accept an uploaded image, run verification, return structured result.
+    Supports v1 (basic similarity) and v2 (negative example detection).
     """
     # Save upload to temp file
     suffix = Path(image.filename).suffix or ".jpg"
@@ -57,10 +72,12 @@ async def verify_image(
         tmp_path = tmp.name
 
     try:
+        verifier = get_verifier(version)
+        
         if expected_step:
-            raw = get_verifier().verify_expected_step(tmp_path, expected_step)
+            raw = verifier.verify_expected_step(tmp_path, expected_step)
         else:
-            raw = get_verifier().verify(tmp_path)
+            raw = verifier.verify(tmp_path)
 
         best = raw["best_match"]
         confidence = raw["confidence"]
@@ -86,15 +103,16 @@ async def verify_image(
             )
 
         # Progress info
+        steps_list = get_steps_ordered(version)
         step_index = (
-            get_steps_ordered().index(best) + 1 if best in get_steps_ordered() else None
+            steps_list.index(best) + 1 if best in steps_list else None
         )
-        total_steps = len(get_steps_ordered())
+        total_steps = len(steps_list)
         next_step = None
         if best and step_index and step_index < total_steps:
-            next_step = get_steps_ordered()[step_index]
+            next_step = steps_list[step_index]
 
-        return {
+        result = {
             "verdict": verdict,
             "matched_step": best,
             "confidence": round(confidence, 4),
@@ -106,7 +124,17 @@ async def verify_image(
                 "total": total_steps,
                 "next_step": next_step,
             },
-            "threshold": get_verifier().threshold,
+            "threshold": verifier.threshold,
+            "version": version,
         }
+        
+        # Add v2-specific fields
+        if version == "v2":
+            result["wrong_similarity"] = raw.get("wrong_similarity", 0.0)
+            result["wrong_warning"] = raw.get("wrong_warning")
+            if "wrong_check" in raw:
+                result["wrong_check"] = raw["wrong_check"]
+        
+        return result
     finally:
         Path(tmp_path).unlink(missing_ok=True)

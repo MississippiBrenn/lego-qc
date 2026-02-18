@@ -170,6 +170,13 @@
     <img class="preview-img" id="preview" alt="Preview">
     <div class="controls">
       <div class="field-group">
+        <label>Verification Version</label>
+        <select id="versionSelect">
+          <option value="v1">v1.0 - Basic Similarity</option>
+          <option value="v2" selected>v2.0 - Negative Example Detection</option>
+        </select>
+      </div>
+      <div class="field-group">
         <label>Expected step (optional)</label>
         <select id="expectedStep"><option value="">Auto-detect</option></select>
       </div>
@@ -211,9 +218,10 @@
 </div>
 
 <script>
-const dropZone   = document.getElementById('dropZone');
+const dropZone    = document.getElementById('dropZone');
 const fileInput   = document.getElementById('fileInput');
 const preview     = document.getElementById('preview');
+const versionSel  = document.getElementById('versionSelect');
 const expectedSel = document.getElementById('expectedStep');
 const verifyBtn   = document.getElementById('verifyBtn');
 const results     = document.getElementById('results');
@@ -256,6 +264,7 @@ verifyBtn.addEventListener('click', async () => {
   const fd = new FormData();
   fd.append('image', selectedFile);
   fd.append('expected_step', expectedSel.value);
+  fd.append('version', versionSel.value);
 
   try {
     const res = await fetch('/api/verify', { method: 'POST', body: fd });
@@ -282,9 +291,10 @@ function renderResults(d) {
   document.getElementById('verdictConf').textContent =
     'Confidence: ' + (d.confidence * 100).toFixed(1) + '%';
 
-  // Warning
+  // Warning (show confusion warning or v2 wrong warning)
   const wb = document.getElementById('warningBox');
-  if (d.confusion_warning) { wb.textContent = d.confusion_warning; wb.style.display = 'block'; }
+  const warning = d.wrong_warning || d.confusion_warning;
+  if (warning) { wb.textContent = warning; wb.style.display = 'block'; }
   else { wb.style.display = 'none'; }
 
   // Expected vs Actual
